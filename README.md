@@ -34,60 +34,9 @@ When multiple threads or transactions attempt to update the same record (e.g., t
   * Can easily cause deadlocks or resource starvation if not managed properly.
   * Holding database-level locks for too long (e.g., during network calls or payment gateway processing) will exhaust connection pools and crash the database.
 
-### C. Concurrency Flow Diagrams
+### C. Concurrency Flow Diagram
 
 ![Optimistic vs Pessimistic Locking Infographic](locking_comparison_infographic.png)
-
-*(Below are the detailed step-by-step sequence diagrams of both flows)*
-
-#### 1. Optimistic Locking Flow (Parallel execution, version collision detected at commit time)
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Thread1 as Thread 1 (User A)
-    actor Thread2 as Thread 2 (User B)
-    participant DB as H2 Database (OptimisticStock)
-
-    Thread1->>DB: SELECT id, quantity, version FROM stock WHERE id=1
-    Note over Thread1: Reads: stock = 1, version = 0
-    Thread2->>DB: SELECT id, quantity, version FROM stock WHERE id=1
-    Note over Thread2: Reads: stock = 1, version = 0
-    
-    Note over Thread1, Thread2: Both threads work in parallel without blocking each other.
-    
-    Thread1->>DB: UPDATE stock SET quantity=0, version=1 WHERE id=1 AND version=0
-    Note over DB: Version matches (0 = 0). DB updates row.
-    DB-->>Thread1: 1 row updated (SUCCESS)
-    
-    Thread2->>DB: UPDATE stock SET quantity=0, version=1 WHERE id=1 AND version=0
-    Note over DB: Version in DB is now 1. WHERE condition fails to match.
-    DB-->>Thread2: 0 rows updated (FAIL)
-    Note over Thread2: Spring throws ObjectOptimisticLockingFailureException
-```
-
-#### 2. Pessimistic Locking Flow (Explicit blocking queue, fails fast on release)
-```mermaid
-sequenceDiagram
-    autonumber
-    actor ThreadA as Thread A (User A)
-    actor ThreadB as Thread B (User B)
-    participant DB as H2 Database (PessimisticStock)
-
-    ThreadA->>DB: SELECT ... FROM stock WHERE id=1 FOR UPDATE
-    Note over DB: DB grants exclusive Write Lock to Thread A
-    DB-->>ThreadA: Returns: stock = 1
-    
-    ThreadB->>DB: SELECT ... FROM stock WHERE id=1 FOR UPDATE
-    Note over DB: Thread B is BLOCKED. Waiting for Thread A to release lock.
-    
-    ThreadA->>DB: UPDATE stock SET quantity=0 WHERE id=1 & COMMIT
-    Note over DB: DB commits changes and releases Lock.
-    DB-->>ThreadA: SUCCESS
-    
-    Note over ThreadB: Thread B is unblocked and acquires Lock.
-    DB-->>ThreadB: Returns: stock = 0
-    Note over ThreadB: Application detects stock <= 0, throws OutOfStockException
-```
 
 ---
 
